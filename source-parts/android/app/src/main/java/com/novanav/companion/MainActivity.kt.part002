@@ -1,0 +1,47 @@
+aptureConsent() {
+        val rawServer = serverInput.text.toString().trim()
+        val server = try { normalizeServer(rawServer) } catch (e: IllegalArgumentException) {
+            Toast.makeText(this, e.message ?: "Invalid server URL", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putString("server", server).apply()
+        captureConsent.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+    }
+
+    private fun normalizeServer(raw: String): String {
+        require(raw.isNotBlank()) { "Enter your signaling server URL." }
+        val uri = Uri.parse(raw)
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        require(!host.isNullOrBlank()) { "Server URL needs a valid host." }
+        val localHosts = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+        require(scheme == "wss" || (scheme == "ws" && host in localHosts)) {
+            "Use wss://. Plain ws:// is restricted to localhost/dev hosts."
+        }
+        require(uri.userInfo == null && uri.query == null && uri.fragment == null) { "Do not include credentials, query, or fragment in the server URL." }
+        var base = raw.trim().trimEnd('/')
+        if (!base.endsWith("/ws")) base += "/ws"
+        return base
+    }
+
+    private fun ensureRoom() {
+        if (prefs.getString("room", null).isNullOrBlank()) prefs.edit().putString("room", createSecret()).apply()
+    }
+
+    private fun currentRoom() = prefs.getString("room", "") ?: ""
+
+    private fun showRoom() {
+        roomView.text = currentRoom()
+    }
+
+    private fun createSecret(): String {
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        return bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun setStatus(text: String) {
+        if (::statusView.isInitialized) statusView.text = "Status: $text"
+    }
+
+    private fun match() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+}

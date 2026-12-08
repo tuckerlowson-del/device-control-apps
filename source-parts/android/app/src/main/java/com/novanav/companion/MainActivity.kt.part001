@@ -1,0 +1,74 @@
+ce.ACTION_STATUS)
+        ContextCompat.registerReceiver(this, statusReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStop() {
+        try { unregisterReceiver(statusReceiver) } catch (_: IllegalArgumentException) { }
+        super.onStop()
+    }
+
+    private fun buildUi() {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 28, 24, 24)
+        }
+        val scroll = ScrollView(this).apply { addView(column) }
+        setContentView(scroll)
+
+        column.addView(TextView(this).apply {
+            text = "Opt-in Screen Companion"
+            textSize = 24f
+            setTextColor(0xff17253b.toInt())
+        }, match())
+        column.addView(TextView(this).apply {
+            text = "Pair this phone with your controller using the private room code. Screen video starts only after you press Start and accept Android’s screen-capture prompt. A persistent notification stays visible while sharing."
+            textSize = 15f
+            setPadding(0, 12, 0, 18)
+        }, match())
+        column.addView(TextView(this).apply { text = "Signaling server (WSS required; WS is allowed only for localhost/dev):" }, match())
+        serverInput = EditText(this).apply {
+            hint = "wss://host.example"
+            singleLine = true
+            setText(prefs.getString("server", ""))
+        }
+        column.addView(serverInput, match())
+        column.addView(TextView(this).apply {
+            text = "Device pairing code — 32 random bytes (keep private):"
+            setPadding(0, 14, 0, 4)
+        }, match())
+        roomView = TextView(this).apply {
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(12, 12, 12, 12)
+            setBackgroundColor(0xffeef2f7.toInt())
+        }
+        column.addView(roomView, match())
+        column.addView(Button(this).apply {
+            text = "Reset / revoke pairing code"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenShareService::class.java))
+                prefs.edit().putString("room", createSecret()).apply()
+                showRoom()
+                setStatus("Pairing code revoked. Share the new code only with your controller.")
+            }
+        }, match())
+        column.addView(Button(this).apply {
+            text = "Start screen sharing"
+            setOnClickListener { beginCaptureConsent() }
+        }, match())
+        column.addView(Button(this).apply {
+            text = "Stop sharing now"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenShareService::class.java))
+                setStatus("Screen sharing stopped.")
+            }
+        }, match())
+        statusView = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 16, 0, 0)
+            gravity = Gravity.START
+        }
+        column.addView(statusView, match())
+    }
+
+    private fun beginC
