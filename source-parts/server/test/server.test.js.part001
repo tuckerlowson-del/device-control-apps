@@ -1,0 +1,66 @@
+ type: 'peer', role: 'device', online: true });
+  assert.deepEqual(await deviceBPeerOnline, { type: 'peer', role: 'controller', online: true });
+  let leaked = false;
+  const onUnexpectedMessage = () => { leaked = true; };
+  deviceB.on('message', onUnexpectedMessage);
+  send(controllerA, { type: 'signal', payload: { marker: 'room-a-only' } });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  deviceB.off('message', onUnexpectedMessage);
+  assert.equal(leaked, false);
+  const inRoomB = message(deviceB);
+  send(controllerB, { type: 'signal', payload: { marker: 'room-b-only' } });
+  assert.deepEqual(await inRoomB, { type: 'signal', payload: { marker: 'room-b-only' } });
+});
+
+test('bounds the number of active rooms', async (t) => {
+  const h = await createHarness(t, { maxRooms: 1 });
+  const first = await h.connect();
+  assert.deepEqual(await join(first, ROOM_A, 'device'), { type: 'peer', role: 'controller', online: false });
+  const excess = await h.connect();
+  const error = message(excess);
+  const connectionClosed = closed(excess);
+  send(excess, { type: 'join', room: ROOM_B, role: 'device' });
+  assert.deepEqual(await error, { type: 'error', code: 'server_full' });
+  await connectionClosed;
+  assert.equal(h.app.rooms.size, 1);
+});
+
+test('rejects duplicate role without displacing the connected peer', async (t) => {
+  const h = await createHarness(t);
+  const first = await h.connect();
+  assert.deepEqual(await join(first, ROOM_A, 'device'), { type: 'peer', role: 'controller', online: false });
+  const duplicate = await h.connect();
+  const rejected = message(duplicate);
+  const duplicateClosed = closed(duplicate);
+  send(duplicate, { type: 'join', room: ROOM_A, role: 'device' });
+  assert.deepEqual(await rejected, { type: 'error', code: 'duplicate_role' });
+  await duplicateClosed;
+  assert.ok(h.app.rooms.get(ROOM_A).device, 'original room slot remains occupied');
+  assert.equal(first.readyState, WebSocket.OPEN);
+});
+
+test('rejects malformed, invalid and pre-join messages', async (t) => {
+  const h = await createHarness(t);
+  const malformed = await h.connect();
+  const malformedError = message(malformed);
+  const malformedClose = closed(malformed);
+  send(malformed, '{not json');
+  assert.deepEqual(await malformedError, { type: 'error', code: 'invalid_json' });
+  await malformedClose;
+
+  const notJoined = await h.connect();
+  const notJoinedError = message(notJoined);
+  const notJoinedClose = closed(notJoined);
+  send(notJoined, { type: 'signal', payload: { sdp: 'offer' } });
+  assert.deepEqual(await notJoinedError, { type: 'error', code: 'join_required' });
+  await notJoinedClose;
+
+  const badRoom = await h.connect();
+  const badRoomError = message(badRoom);
+  const badRoomClose = closed(badRoom);
+  send(badRoom, { type: 'join', room: 'ABC', role: 'device' });
+  assert.deepEqual(await badRoomError, { type: 'error', code: 'join_required' });
+  await badRoomClose;
+
+  const joined = await h.connect();
+  assert.deepEqual(await join(joine

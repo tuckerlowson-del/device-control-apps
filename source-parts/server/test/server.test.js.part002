@@ -1,0 +1,36 @@
+d, ROOM_A, 'device'), { type: 'peer', role: 'controller', online: false });
+  const invalidSignal = message(joined);
+  const invalidSignalClose = closed(joined);
+  send(joined, { type: 'signal', payload: 'not-an-object' });
+  assert.deepEqual(await invalidSignal, { type: 'error', code: 'invalid_message' });
+  await invalidSignalClose;
+});
+
+test('announces peer offline when a role disconnects', async (t) => {
+  const h = await createHarness(t);
+  const device = await h.connect();
+  assert.deepEqual(await join(device, ROOM_A, 'device'), { type: 'peer', role: 'controller', online: false });
+  const controller = await h.connect();
+  const deviceOnline = message(device);
+  assert.deepEqual(await join(controller, ROOM_A, 'controller'), { type: 'peer', role: 'device', online: true });
+  assert.deepEqual(await deviceOnline, { type: 'peer', role: 'controller', online: true });
+
+  const offline = message(device);
+  controller.close();
+  assert.deepEqual(await offline, { type: 'peer', role: 'controller', online: false });
+});
+
+test('serves only controller files with restrictive headers', async (t) => {
+  const h = await createHarness(t, { controllerDir: '/a/directory/that/does/not/exist' });
+  const port = h.app.httpServer.address().port;
+  const response = await new Promise((resolve, reject) => {
+    http.get(`http://127.0.0.1:${port}/`, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res));
+    }).on('error', reject);
+  });
+  assert.equal(response.statusCode, 404);
+  assert.equal(response.headers['x-content-type-options'], 'nosniff');
+  assert.match(response.headers['content-security-policy'], /frame-ancestors 'none'/);
+  assert.match(response.headers['content-security-policy'], new RegExp(`wss?://127\\.0\\.0\\.1:${port}`));
+});
