@@ -1,0 +1,85 @@
+');
+  }
+
+  function loadSaved() {
+    try {
+      const value = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+      return Array.isArray(value) ? value.filter((item) => item && typeof item.id === 'string' && typeof item.server === 'string' && ROOM_PATTERN.test(item.secret) && typeof item.name === 'string').slice(0, 8) : [];
+    } catch (_) { return []; }
+  }
+
+  function persistSaved(items) {
+    try {
+      if (items.length) localStorage.setItem(STORE_KEY, JSON.stringify(items));
+      else localStorage.removeItem(STORE_KEY);
+      return true;
+    } catch (_) {
+      setStatus('Browser storage is unavailable. This device will not be remembered.', 'warning');
+      return false;
+    }
+  }
+
+  function safeName(server) {
+    try { return new URL(server).host; } catch (_) { return 'Paired device'; }
+  }
+
+  function renderSaved() {
+    const items = loadSaved();
+    savedList.replaceChildren();
+    savedWrap.hidden = items.length === 0;
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'saved-device';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'saved-connect';
+      button.setAttribute('aria-label', `Connect to ${item.name}`);
+      const icon = document.createElement('span');
+      icon.className = 'saved-icon';
+      icon.textContent = '↗';
+      const copy = document.createElement('span');
+      copy.className = 'saved-copy';
+      const name = document.createElement('strong');
+      name.textContent = item.name;
+      const detail = document.createElement('small');
+      detail.textContent = item.server;
+      copy.append(name, detail);
+      button.append(icon, copy);
+      button.addEventListener('click', () => {
+        serverInput.value = item.server;
+        secretInput.value = item.secret;
+        rememberInput.checked = true;
+        startConnection(item, true);
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'remove-device';
+      remove.setAttribute('aria-label', `Remove ${item.name}`);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        persistSaved(loadSaved().filter((saved) => saved.id !== item.id));
+        if (localStorage.getItem(ACTIVE_KEY) === item.id) localStorage.removeItem(ACTIVE_KEY);
+        renderSaved();
+      });
+      row.append(button, remove);
+      savedList.append(row);
+    }
+  }
+
+  function upsertSaved(server, secret) {
+    const list = loadSaved();
+    const id = `${server}::${secret.slice(-12)}`;
+    const item = { id, server, secret, name: safeName(server) };
+    const next = [item, ...list.filter((saved) => saved.id !== id)].slice(0, 8);
+    persistSaved(next);
+    renderSaved();
+    return { ...item, wsUrl: normalizeServer(server) };
+  }
+
+  function stopTimers() {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  function closePeer() {
+    remoteCandidateQ
