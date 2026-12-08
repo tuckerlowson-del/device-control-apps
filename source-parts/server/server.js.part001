@@ -1,0 +1,81 @@
+maxRooms ?? 1024, 'maxRooms');
+  const maxConnections = positiveInteger(options.maxConnections ?? 2048, 'maxConnections');
+  const maxPayload = positiveInteger(options.maxPayload ?? 16 * 1024, 'maxPayload');
+  const rateBurst = positiveNumber(options.rateBurst ?? 30, 'rateBurst');
+  const ratePerSecond = positiveNumber(options.ratePerSecond ?? 10, 'ratePerSecond');
+  const heartbeatMs = options.heartbeatMs ?? 30_000;
+  if (!Number.isSafeInteger(heartbeatMs) || heartbeatMs < 0) throw new TypeError('heartbeatMs must be a non-negative safe integer.');
+  const allowedOrigins = new Set(options.allowedOrigins || []);
+  const rooms = new Map();
+  const clients = new Set();
+
+  const httpServer = http.createServer((req, res) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      if (name !== 'Content-Security-Policy') res.setHeader(name, value);
+    }
+    res.setHeader('Content-Security-Policy', contentSecurityPolicy(req));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' });
+      return res.end();
+    }
+
+    let requestUrl;
+    try {
+      requestUrl = new URL(req.url, 'http://localhost');
+    } catch {
+      res.writeHead(400);
+      return res.end();
+    }
+    if (requestUrl.pathname === '/ws' || requestUrl.pathname.startsWith('/ws/')) {
+      res.writeHead(426, { Upgrade: 'websocket' });
+      return res.end();
+    }
+
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(requestUrl.pathname);
+    } catch {
+      res.writeHead(400);
+      return res.end();
+    }
+    if (decodedPath.includes('\\') || decodedPath.includes('\0')) {
+      res.writeHead(400);
+      return res.end();
+    }
+    const relative = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+    const candidate = path.resolve(controllerDir, relative);
+    if (candidate !== controllerDir && !candidate.startsWith(controllerDir + path.sep)) {
+      res.writeHead(404);
+      return res.end();
+    }
+
+    fs.realpath(candidate, (realErr, realPath) => {
+      if (realErr || (realPath !== controllerDir && !realPath.startsWith(controllerDir + path.sep))) {
+        res.writeHead(404);
+        return res.end();
+      }
+      fs.stat(realPath, (statErr, stat) => {
+        if (statErr || !stat.isFile()) {
+          res.writeHead(404);
+          return res.end();
+        }
+        const headers = {
+          'Content-Type': MIME_TYPES[path.extname(realPath).toLowerCase()] || 'application/octet-stream',
+          'Content-Length': stat.size,
+        };
+        res.writeHead(200, headers);
+        if (req.method === 'HEAD') return res.end();
+        const stream = fs.createReadStream(realPath);
+        stream.on('error', () => {
+          if (!res.headersSent) res.writeHead(500);
+          res.end();
+        });
+        stream.pipe(res);
+      });
+    });
+  });
+
+  const wss = new WebSocket.Serv
