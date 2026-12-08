@@ -1,0 +1,61 @@
+= PeerConnectionFactory.builder()
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl!!.eglBaseContext, true, true))
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl!!.eglBaseContext))
+            .createPeerConnectionFactory()
+
+        capturer = ScreenCapturerAndroid(resultData, object : MediaProjection.Callback() {
+            override fun onStop() {
+                publish("Android stopped screen capture; sharing ended.")
+                stopSelf()
+            }
+        })
+        source = factory!!.createVideoSource(capturer!!.isScreencast)
+        surfaceHelper = SurfaceTextureHelper.create("ScreenCapture", egl!!.eglBaseContext)
+        capturer!!.initialize(surfaceHelper, applicationContext, source!!.capturerObserver)
+        capturer!!.startCapture(1280, 720, 15)
+        track = factory!!.createVideoTrack("screen-track", source)
+        track!!.setEnabled(true)
+
+        val request = Request.Builder().url(server).build()
+        socket = http.newWebSocket(request, SignalingListener())
+        publish("Screen capture active. Connecting to signaling server…")
+    }
+
+    private inner class SignalingListener : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            val join = JSONObject().put("type", "join").put("room", room).put("role", "device")
+            webSocket.send(join.toString())
+            publish("Connected securely; waiting for the paired controller.")
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            try {
+                val message = JSONObject(text)
+                when (message.optString("type")) {
+                    "peer" -> {
+                        if (message.optString("role") == "controller") {
+                            if (message.optBoolean("online", false)) createOfferIfNeeded()
+                            else {
+                                offerStarted = false
+                                offerSent = false
+                                remoteDescriptionSet = false
+                                queuedRemoteIce.clear()
+                                queuedLocalIce.clear()
+                                try { peer?.close(); peer?.dispose() } catch (_: Exception) { }
+                                peer = null
+                                publish("Controller disconnected; screen capture remains visibly active until you stop it.")
+                            }
+                        }
+                    }
+                    "signal" -> handleSignal(message.optJSONObject("payload") ?: return)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Ignoring malformed signaling message", e)
+            }
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            publish("Signaling connection failed: ${t.localizedMessage ?: "connection error"}. Sharing remains local until stopped.")
+        }
+
+   
