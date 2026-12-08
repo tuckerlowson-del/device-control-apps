@@ -1,0 +1,74 @@
+etPill('waiting', 'RETRYING');
+        setStatus('WebRTC connection failed. Waiting for the companion to retry.', 'warning');
+      } else if (pc.connectionState === 'disconnected') {
+        setPill('waiting', 'RECONNECTING');
+        setStatus('Screen link interrupted. Attempting to reconnect…', 'warning');
+      }
+    };
+    return pc;
+  }
+
+  async function handleSignal(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    if (payload.kind === 'offer' && typeof payload.sdp === 'string') {
+      const queuedBeforeOffer = remoteCandidateQueue;
+      const pc = createPeer();
+      remoteCandidateQueue = queuedBeforeOffer;
+      if (!pc) return;
+      setPill('waiting', 'NEGOTIATING');
+      screenSubhead.textContent = 'Establishing secure stream…';
+      setStatus('Companion is offering a screen stream…', 'neutral');
+      try {
+        await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
+        const queued = remoteCandidateQueue;
+        remoteCandidateQueue = [];
+        for (const candidate of queued) {
+          try { await pc.addIceCandidate(candidate); } catch (_) { /* Ignore stale trickle candidates. */ }
+        }
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        if (peer !== pc) return;
+        if (!sendSignal({ kind: 'answer', sdp: pc.localDescription.sdp })) {
+          setStatus('Could not send the WebRTC answer. Reconnecting…', 'warning');
+        }
+      } catch (_) {
+        setStatus('Could not negotiate the screen stream. Check companion compatibility and retry.', 'error');
+        setPill('', 'OFFLINE');
+        closePeer();
+      }
+      return;
+    }
+    if (payload.kind === 'ice') {
+      const candidateData = payload.candidate && typeof payload.candidate === 'object'
+        ? payload.candidate
+        : { candidate: payload.candidate, sdpMid: payload.sdpMid ?? null, sdpMLineIndex: payload.sdpMLineIndex ?? null };
+      if (typeof candidateData.candidate !== 'string') return;
+      const candidate = {
+        candidate: candidateData.candidate,
+        sdpMid: candidateData.sdpMid ?? null,
+        sdpMLineIndex: candidateData.sdpMLineIndex ?? null,
+        usernameFragment: candidateData.usernameFragment
+      };
+      if (!peer || !peer.remoteDescription) {
+        if (remoteCandidateQueue.length < 64) remoteCandidateQueue.push(candidate);
+        return;
+      }
+      try { await peer.addIceCandidate(candidate); } catch (_) { /* Ignore stale ICE after a renegotiation. */ }
+    }
+  }
+
+  function scheduleReconnect() {
+    if (manuallyStopped || !active || retryTimer) return;
+    const delay = Math.min(1000 * 2 ** retryCount, 15000);
+    retryCount += 1;
+    setPill('waiting', 'RECONNECTING');
+    setStatus('Server link lost. Reconnecting automatically…', 'warning');
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      openSocket();
+    }, delay);
+  }
+
+  function openSocket() {
+    if (!active || manuallyStopped) return;
+    s
