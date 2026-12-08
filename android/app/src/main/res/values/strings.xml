@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_input_description">Allows a paired controller to tap or swipe only while screen sharing is active and remote control is enabled on this phone. You can stop sharing at any time.</string>
+</resources>
