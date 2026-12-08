@@ -1,0 +1,76 @@
+'Opening a secure server connection…', 'neutral');
+    openSocket();
+    setBusy(false);
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (connecting) return;
+    const rawServer = serverInput.value;
+    const secret = secretInput.value.trim();
+    if (!ROOM_PATTERN.test(secret)) {
+      setStatus('Pairing secret must be exactly 64 lowercase hexadecimal characters.', 'error');
+      secretInput.focus();
+      return;
+    }
+    let wsUrl;
+    let server;
+    try {
+      wsUrl = normalizeServer(rawServer);
+      server = canonicalServer(rawServer);
+    } catch (error) {
+      setStatus(error.message || 'Check the server address and try again.', 'error');
+      serverInput.focus();
+      return;
+    }
+    startConnection({ id: `${server}::${secret.slice(-12)}`, server, secret, wsUrl, name: safeName(server) });
+  });
+
+  el('revealButton').addEventListener('click', () => {
+    const visible = secretInput.type === 'text';
+    secretInput.type = visible ? 'password' : 'text';
+    el('revealButton').textContent = visible ? 'SHOW' : 'HIDE';
+    el('revealButton').setAttribute('aria-label', visible ? 'Show pairing secret' : 'Hide pairing secret');
+  });
+
+  stopButton.addEventListener('click', () => stopConnection());
+  el('clearSavedButton').addEventListener('click', () => {
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(ACTIVE_KEY); } catch (_) {}
+    renderSaved();
+    setStatus('Saved device credentials cleared from this browser.', 'neutral');
+  });
+
+  el('fullscreenButton').addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await screenStage.requestFullscreen();
+    } catch (_) { setStatus('Fullscreen is not available in this browser.', 'warning'); }
+  });
+
+  video.addEventListener('click', () => {
+    if (video.paused) video.play().catch(() => setStatus('Tap play in the video controls to resume.', 'warning'));
+  });
+
+  window.addEventListener('pagehide', () => {
+    stopTimers();
+    closePeer();
+    closeSocket();
+  });
+
+  renderSaved();
+  try {
+    const activeId = localStorage.getItem(ACTIVE_KEY);
+    const remembered = loadSaved().find((item) => item.id === activeId);
+    if (remembered) {
+      serverInput.value = remembered.server;
+      secretInput.value = remembered.secret;
+      rememberInput.checked = true;
+      const wsUrl = normalizeServer(remembered.server);
+      startConnection({ ...remembered, wsUrl }, true);
+    }
+  } catch (_) { /* Invalid stored address: leave the app idle. */ }
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || isLocalHost(location.hostname))) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}));
+  }
+})();
