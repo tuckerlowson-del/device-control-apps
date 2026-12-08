@@ -1,0 +1,17 @@
+{
+  "name": "device-control-signaling-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "In-memory WebSocket signaling and static controller server for opt-in device control apps",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
