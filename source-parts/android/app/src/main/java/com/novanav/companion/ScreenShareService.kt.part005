@@ -1,0 +1,29 @@
+"signal").put("payload", payload)
+        return socket?.send(envelope.toString()) ?: false
+    }
+
+    private fun validRoom(value: String) = value.matches(Regex("[0-9a-f]{64}"))
+
+    private fun publish(text: String) {
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, text))
+    }
+
+    override fun onDestroy() {
+        try { socket?.close(1000, "sharing stopped") } catch (_: Exception) { }
+        socket = null
+        try { capturer?.stopCapture() } catch (_: Exception) { }
+        try { peer?.close(); peer?.dispose() } catch (_: Exception) { }
+        peer = null
+        try { track?.dispose(); source?.dispose(); surfaceHelper?.dispose() } catch (_: Exception) { }
+        track = null
+        source = null
+        surfaceHelper = null
+        try { factory?.dispose(); egl?.release() } catch (_: Exception) { }
+        factory = null
+        egl = null
+        projection = null
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
+        publish("Screen sharing stopped.")
+        super.onDestroy()
+    }
+}
