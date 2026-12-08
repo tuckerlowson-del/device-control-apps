@@ -21,3 +21,7 @@ See `server/README.md` to run and test the server and `android/README.md` for An
 ## Privacy design
 
 Features should be explicit, permission-based and visible on the device. No hidden capture, bypassing system permissions, or unapproved remote access.
+
+## Restore source files
+
+Some larger files are stored in `source-parts/` due to a publishing limitation. After cloning, run `python3 restore_sources.py` to reconstruct them before building or running the apps.
