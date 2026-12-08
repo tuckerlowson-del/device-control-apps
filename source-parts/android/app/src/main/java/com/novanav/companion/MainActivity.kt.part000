@@ -1,0 +1,70 @@
+package com.novanav.companion
+
+import android.Manifest
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import java.security.SecureRandom
+
+class MainActivity : ComponentActivity() {
+    private lateinit var serverInput: EditText
+    private lateinit var roomView: TextView
+    private lateinit var statusView: TextView
+    private val prefs by lazy { getSharedPreferences("companion", Context.MODE_PRIVATE) }
+
+    private val captureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val server = normalizeServer(serverInput.text.toString().trim())
+            prefs.edit().putString("server", server).apply()
+            val service = Intent(this, ScreenShareService::class.java).apply {
+                action = ScreenShareService.ACTION_START
+                putExtra(ScreenShareService.EXTRA_SERVER, server)
+                putExtra(ScreenShareService.EXTRA_ROOM, currentRoom())
+                putExtra(ScreenShareService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenShareService.EXTRA_RESULT_DATA, result.data)
+            }
+            ContextCompat.startForegroundService(this, service)
+            setStatus("Starting — Android screen capture is active only after this consent.")
+        } else {
+            setStatus("Screen sharing is off. Android capture permission was not granted.")
+        }
+    }
+
+    private val statusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            intent?.getStringExtra(ScreenShareService.EXTRA_STATUS)?.let(::setStatus)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ensureRoom()
+        buildUi()
+        serverInput.setText(prefs.getString("server", "wss://your-server.example"))
+        showRoom()
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 73)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(ScreenShareServi
