@@ -1,0 +1,80 @@
+topTimers();
+    closeSocket();
+    closePeer();
+    let ws;
+    try { ws = new WebSocket(active.wsUrl); }
+    catch (_) {
+      setStatus('Could not open the secure server link. Check the address and try again.', 'error');
+      scheduleReconnect();
+      return;
+    }
+    socket = ws;
+    setPill('waiting', 'CONNECTING');
+    screenSubhead.textContent = 'Connecting to pairing server…';
+    setPlaceholder('Connecting securely', 'Waiting for the server and paired companion.');
+    ws.onopen = () => {
+      if (socket !== ws) return;
+      retryCount = 0;
+      try {
+        ws.send(JSON.stringify({ type: 'join', room: active.secret, role: 'controller' }));
+      } catch (_) {
+        setStatus('Could not join the pairing room. Reconnecting…', 'warning');
+        try { ws.close(); } catch (_) {}
+        return;
+      }
+      setStatus('Connected to the server. Waiting for your companion…', 'success');
+      setPill('waiting', 'WAITING');
+      screenSubhead.textContent = 'Waiting for companion approval';
+    };
+    ws.onmessage = (event) => {
+      if (socket !== ws) return;
+      let message;
+      try { message = JSON.parse(event.data); } catch (_) { return; }
+      if (!message || typeof message !== 'object') return;
+      if (message.type === 'peer' && message.role === 'device') {
+        if (message.online === true) {
+          setPill('waiting', 'DEVICE READY');
+          setStatus('Companion is online. Waiting for its screen offer…', 'success');
+          screenSubhead.textContent = 'Companion online · waiting for stream';
+        } else if (message.online === false) {
+          closePeer();
+          setPill('waiting', 'DEVICE OFFLINE');
+          setStatus('Companion went offline. The controller will keep waiting.', 'warning');
+          screenSubhead.textContent = 'Companion disconnected';
+        }
+        return;
+      }
+      if (message.type === 'signal') handleSignal(message.payload);
+    };
+    ws.onerror = () => {
+      if (socket === ws) setStatus('Server connection error. Check the server and network.', 'error');
+    };
+    ws.onclose = () => {
+      if (socket !== ws) return;
+      socket = null;
+      closePeer();
+      if (!manuallyStopped) scheduleReconnect();
+    };
+  }
+
+  function startConnection(device, fromSaved = false) {
+    stopTimers();
+    closePeer();
+    closeSocket();
+    manuallyStopped = false;
+    setBusy(true);
+    stopButton.disabled = false;
+    device = { ...device, wsUrl: device.wsUrl || normalizeServer(device.server) };
+    active = device;
+    serverInput.value = device.server;
+    secretInput.value = device.secret;
+    if (rememberInput.checked && !fromSaved) {
+      device = upsertSaved(device.server, device.secret);
+      active = device;
+    }
+    if (rememberInput.checked) {
+      try { localStorage.setItem(ACTIVE_KEY, device.id); } catch (_) { /* Optional convenience. */ }
+    } else {
+      try { localStorage.removeItem(ACTIVE_KEY); } catch (_) { /* Optional convenience. */ }
+    }
+    setStatus(
