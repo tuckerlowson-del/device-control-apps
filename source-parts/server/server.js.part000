@@ -1,0 +1,70 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { URL } = require('node:url');
+const WebSocket = require('ws');
+
+const ROOM_PATTERN = /^[0-9a-f]{64}$/;
+const ROLES = new Set(['device', 'controller']);
+const OTHER_ROLE = { device: 'controller', controller: 'device' };
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.ico': 'image/x-icon', '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+};
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:",
+};
+
+function sendJson(ws, value) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value));
+}
+
+function hasOnlyKeys(value, keys) {
+  return Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function positiveInteger(value, name) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer.`);
+  return value;
+}
+
+function positiveNumber(value, name) {
+  if (!Number.isFinite(value) || value <= 0) throw new TypeError(`${name} must be a positive finite number.`);
+  return value;
+}
+
+function contentSecurityPolicy(req) {
+  const host = String(req.headers.host || '').toLowerCase();
+  let safeHost = '';
+  try {
+    const parsed = new URL(`http://${host}`);
+    if (parsed.host.toLowerCase() === host && !parsed.username && !parsed.password && parsed.pathname === '/' && !parsed.search && !parsed.hash) {
+      safeHost = parsed.host.toLowerCase();
+    }
+  } catch {
+    // Keep only 'self' for malformed or suspicious Host values.
+  }
+  const websocketSources = safeHost ? ` ws://${safeHost} wss://${safeHost}` : '';
+  return SECURITY_HEADERS['Content-Security-Policy'].replace("connect-src 'self';", `connect-src 'self'${websocketSources};`);
+}
+
+function createDeviceControlServer(options = {}) {
+  const controllerDir = path.resolve(options.controllerDir || path.join(__dirname, '..', 'controller'));
+  const maxRooms = positiveInteger(options.
