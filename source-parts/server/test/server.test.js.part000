@@ -1,0 +1,88 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const WebSocket = require('ws');
+const { createDeviceControlServer } = require('../server');
+
+const ROOM_A = 'a'.repeat(64);
+const ROOM_B = 'b'.repeat(64);
+
+async function createHarness(t, options = {}) {
+  const app = createDeviceControlServer({ heartbeatMs: 0, ...options });
+  await new Promise((resolve, reject) => {
+    app.httpServer.once('error', reject);
+    app.httpServer.listen(0, '127.0.0.1', resolve);
+  });
+  const address = app.httpServer.address();
+  const url = `ws://127.0.0.1:${address.port}/ws`;
+  const clients = new Set();
+  t.after(async () => {
+    for (const client of clients) client.terminate();
+    await new Promise((resolve) => app.close(resolve));
+  });
+  return {
+    app,
+    clients,
+    async connect() {
+      const ws = new WebSocket(url);
+      clients.add(ws);
+      await new Promise((resolve, reject) => {
+        ws.once('open', resolve);
+        ws.once('error', reject);
+      });
+      return ws;
+    },
+  };
+}
+
+function send(ws, message) {
+  ws.send(typeof message === 'string' ? message : JSON.stringify(message));
+}
+
+function message(ws) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      ws.off('message', onMessage);
+      reject(new Error('Timed out waiting for WebSocket message'));
+    }, 2000);
+    const onMessage = (data) => {
+      clearTimeout(timeout);
+      resolve(JSON.parse(data.toString()));
+    };
+    ws.once('message', onMessage);
+  });
+}
+
+function closed(ws) {
+  if (ws.readyState === WebSocket.CLOSED) return Promise.resolve();
+  return new Promise((resolve) => ws.once('close', resolve));
+}
+
+function join(ws, room, role) {
+  send(ws, { type: 'join', room, role });
+  return message(ws);
+}
+
+test('joins, peer status, relay and room isolation', async (t) => {
+  const h = await createHarness(t);
+  const deviceA = await h.connect();
+  assert.deepEqual(await join(deviceA, ROOM_A, 'device'), { type: 'peer', role: 'controller', online: false });
+
+  const deviceB = await h.connect();
+  assert.deepEqual(await join(deviceB, ROOM_B, 'device'), { type: 'peer', role: 'controller', online: false });
+
+  const controllerA = await h.connect();
+  const devicePeerOnline = message(deviceA);
+  assert.deepEqual(await join(controllerA, ROOM_A, 'controller'), { type: 'peer', role: 'device', online: true });
+  assert.deepEqual(await devicePeerOnline, { type: 'peer', role: 'controller', online: true });
+
+  const signalToDevice = message(deviceA);
+  send(controllerA, { type: 'signal', payload: { sdp: 'offer', candidate: { line: 0 } } });
+  assert.deepEqual(await signalToDevice, { type: 'signal', payload: { sdp: 'offer', candidate: { line: 0 } } });
+
+  // A signal for room A is never visible to a peer in room B.
+  const controllerB = await h.connect();
+  const deviceBPeerOnline = message(deviceB);
+  assert.deepEqual(await join(controllerB, ROOM_B, 'controller'), {
