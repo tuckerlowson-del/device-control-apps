@@ -1,0 +1,83 @@
+ueue = [];
+    if (peer) {
+      peer.ontrack = null;
+      peer.onicecandidate = null;
+      peer.onconnectionstatechange = null;
+      try { peer.close(); } catch (_) {}
+      peer = null;
+    }
+    video.srcObject = null;
+    screenStage.classList.remove('has-video');
+    el('fullscreenButton').hidden = true;
+  }
+
+  function closeSocket() {
+    if (socket) {
+      const old = socket;
+      socket = null;
+      old.onopen = old.onmessage = old.onerror = old.onclose = null;
+      try { old.close(1000, 'controller stopped'); } catch (_) {}
+    }
+  }
+
+  function stopConnection(message = 'Viewing stopped. Your companion is no longer connected.', manual = true) {
+    manuallyStopped = manual;
+    stopTimers();
+    closePeer();
+    closeSocket();
+    active = null;
+    retryCount = 0;
+    setBusy(false);
+    stopButton.disabled = true;
+    setPill('', 'OFFLINE');
+    screenSubhead.textContent = 'Waiting for a device';
+    setPlaceholder('Ready when you are', 'Connect a paired companion to start a private live view.');
+    setStatus(message, manual ? 'neutral' : 'warning');
+  }
+
+  function sendSignal(payload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(JSON.stringify({ type: 'signal', payload }));
+      return true;
+    } catch (_) {
+      setStatus('Could not send a WebRTC signal. Reconnecting…', 'warning');
+      return false;
+    }
+  }
+
+  function createPeer() {
+    closePeer();
+    let pc;
+    try {
+      pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    } catch (_) {
+      setStatus('This browser could not create a WebRTC connection.', 'error');
+      return null;
+    }
+    peer = pc;
+    pc.ontrack = (event) => {
+      const stream = event.streams && event.streams[0];
+      if (stream) video.srcObject = stream;
+      else {
+        const current = video.srcObject instanceof MediaStream ? video.srcObject : new MediaStream();
+        if (!current.getTracks().some((track) => track.id === event.track.id)) current.addTrack(event.track);
+        video.srcObject = current;
+      }
+      video.play().catch(() => setStatus('Screen received. Tap the video to start playback.', 'warning'));
+      screenStage.classList.add('has-video');
+      el('fullscreenButton').hidden = false;
+      screenSubhead.textContent = 'Live screen · encrypted WebRTC';
+      setPill('online', 'VIEWING');
+      setStatus('Live screen connected. This controller only receives video.', 'success');
+    };
+    pc.onicecandidate = (event) => {
+      if (event.candidate) sendSignal({ kind: 'ice', ...event.candidate.toJSON() });
+    };
+    pc.onconnectionstatechange = () => {
+      if (peer !== pc) return;
+      if (pc.connectionState === 'connected') {
+        setPill('online', video.srcObject ? 'VIEWING' : 'CONNECTED');
+        if (!video.srcObject) setStatus('Secure link established. Waiting for the screen stream…', 'success');
+      } else if (pc.connectionState === 'failed') {
+        s
