@@ -1,0 +1,75 @@
+(() => {
+  'use strict';
+
+  const STORE_KEY = 'device-view.saved.v1';
+  const ACTIVE_KEY = 'device-view.active.v1';
+  const ROOM_PATTERN = /^[a-f0-9]{64}$/;
+  const el = (id) => document.getElementById(id);
+  const form = el('connectForm');
+  const serverInput = el('serverInput');
+  const secretInput = el('secretInput');
+  const rememberInput = el('rememberInput');
+  const connectButton = el('connectButton');
+  const stopButton = el('stopButton');
+  const statusBox = el('statusBox');
+  const statusMessage = el('statusMessage');
+  const pill = el('connectionPill');
+  const pillLabel = el('connectionLabel');
+  const video = el('remoteVideo');
+  const screenStage = el('screenStage');
+  const screenSubhead = el('screenSubhead');
+  const placeholderTitle = el('placeholderTitle');
+  const placeholderText = el('placeholderText');
+  const savedWrap = el('deviceListWrap');
+  const savedList = el('savedDevices');
+
+  let socket = null;
+  let peer = null;
+  let active = null;
+  let retryTimer = null;
+  let retryCount = 0;
+  let remoteCandidateQueue = [];
+  let manuallyStopped = true;
+  let connecting = false;
+
+  function setStatus(message, kind = 'neutral') {
+    statusMessage.textContent = message;
+    statusBox.dataset.kind = kind;
+  }
+
+  function setPill(state, label) {
+    pill.className = `connection-pill${state ? ` ${state}` : ''}`;
+    pillLabel.textContent = label;
+  }
+
+  function setPlaceholder(title, text) {
+    placeholderTitle.textContent = title;
+    placeholderText.textContent = text;
+  }
+
+  function setBusy(busy) {
+    connecting = busy;
+    connectButton.disabled = busy;
+    connectButton.querySelector('.button-label').textContent = busy ? 'Connecting…' : 'Connect to device';
+  }
+
+  function isLocalHost(host) {
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
+  }
+
+  function normalizeServer(raw) {
+    let parsed;
+    try { parsed = new URL(raw.trim()); } catch (_) { throw new Error('Enter a valid server address.'); }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('Server address cannot include credentials, query strings, or fragments.');
+    if (parsed.pathname !== '/' && parsed.pathname !== '/ws') throw new Error('Enter the server host, optionally ending in /ws.');
+    const local = isLocalHost(parsed.hostname);
+    if (!['https:', 'http:', 'wss:', 'ws:'].includes(parsed.protocol)) throw new Error('Use an HTTPS/WSS server address.');
+    if (!local && !['https:', 'wss:'].includes(parsed.protocol)) throw new Error('A secure HTTPS/WSS server is required outside localhost.');
+    const scheme = (parsed.protocol === 'https:' || parsed.protocol === 'wss:') ? 'wss:' : 'ws:';
+    const port = parsed.port ? `:${parsed.port}` : '';
+    return `${scheme}//${parsed.hostname}${port}/ws`;
+  }
+
+  function canonicalServer(raw) {
+    const wsUrl = normalizeServer(raw);
+    return wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/ws$/, '
