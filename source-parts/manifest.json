@@ -1,0 +1,47 @@
+{
+  "android/app/src/main/java/com/novanav/companion/MainActivity.kt": [
+    "source-parts/android/app/src/main/java/com/novanav/companion/MainActivity.kt.part000",
+    "source-parts/android/app/src/main/java/com/novanav/companion/MainActivity.kt.part001",
+    "source-parts/android/app/src/main/java/com/novanav/companion/MainActivity.kt.part002"
+  ],
+  "android/app/src/main/java/com/novanav/companion/ScreenShareService.kt": [
+    "source-parts/android/app/src/main/java/com/novanav/companion/ScreenShareService.kt.part000",
+    "source-parts/android/app/src/main/java/com/novanav/companion/ScreenShareService.kt.part001",
+    "source-parts/android/app/src/main/java/com/novanav/companion/ScreenShareService.kt.part002",
+    "source-parts/android/app/src/main/java/com/novanav/companion/ScreenShareService.kt.part003",
+    "source-parts/android/app/src/main/java/com/novanav/companion/ScreenShareService.kt.part004",
+    "source-parts/android/app/src/main/java/com/novanav/companion/ScreenShareService.kt.part005"
+  ],
+  "controller/app.js": [
+    "source-parts/controller/app.js.part000",
+    "source-parts/controller/app.js.part001",
+    "source-parts/controller/app.js.part002",
+    "source-parts/controller/app.js.part003",
+    "source-parts/controller/app.js.part004",
+    "source-parts/controller/app.js.part005"
+  ],
+  "controller/index.html": [
+    "source-parts/controller/index.html.part000",
+    "source-parts/controller/index.html.part001",
+    "source-parts/controller/index.html.part002"
+  ],
+  "controller/styles.css": [
+    "source-parts/controller/styles.css.part000",
+    "source-parts/controller/styles.css.part001",
+    "source-parts/controller/styles.css.part002",
+    "source-parts/controller/styles.css.part003",
+    "source-parts/controller/styles.css.part004"
+  ],
+  "server/server.js": [
+    "source-parts/server/server.js.part000",
+    "source-parts/server/server.js.part001",
+    "source-parts/server/server.js.part002",
+    "source-parts/server/server.js.part003",
+    "source-parts/server/server.js.part004"
+  ],
+  "server/test/server.test.js": [
+    "source-parts/server/test/server.test.js.part000",
+    "source-parts/server/test/server.test.js.part001",
+    "source-parts/server/test/server.test.js.part002"
+  ]
+}
