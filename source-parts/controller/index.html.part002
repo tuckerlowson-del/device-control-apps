@@ -1,0 +1,10 @@
+iv>
+        <div><span class="trust-icon">◉</span><span><strong>Consent-based sharing</strong><small>The companion controls screen capture</small></span></div>
+        <div><span class="trust-icon">⌑</span><span><strong>No video stored here</strong><small>Live stream stays in this session</small></span></div>
+      </section>
+    </main>
+    <footer><span>DEVICE VIEW <span class="footer-sep">/</span> COMPANION</span><span>Made for a direct, private connection.</span></footer>
+  </div>
+  <script src="app.js" defer></script>
+</body>
+</html>

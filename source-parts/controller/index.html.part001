@@ -1,0 +1,25 @@
+v4M20 16v4h-4M4 16v4h4"/></svg></button>
+          </div>
+          <div class="screen-foot"><span><i class="privacy-dot"></i>Viewing only · no controls sent</span><span id="qualityLabel">WEBRTC</span></div>
+        </div>
+
+        <aside class="connect-card">
+          <div class="card-heading"><div><div class="eyebrow small">PAIR DEVICE</div><h2>Connect securely</h2></div><span class="step-badge">01</span></div>
+          <form id="connectForm" autocomplete="off" novalidate>
+            <label for="serverInput">Server address</label>
+            <div class="input-wrap"><span class="input-prefix" aria-hidden="true">↗</span><input id="serverInput" name="server" type="url" inputmode="url" placeholder="https://your-server.example" spellcheck="false" required></div>
+            <p class="field-hint">Uses the server’s <code>/ws</code> endpoint.</p>
+            <label for="secretInput" class="secret-label">Pairing secret <span>64 characters</span></label>
+            <div class="input-wrap secret-wrap"><span class="input-prefix lock" aria-hidden="true">◇</span><input id="secretInput" name="secret" type="password" inputmode="text" placeholder="64-character pairing code" minlength="64" maxlength="64" autocapitalize="off" spellcheck="false" required><button class="reveal-button" type="button" id="revealButton" aria-label="Show pairing secret">SHOW</button></div>
+            <div class="form-row"><label class="remember-label"><input id="rememberInput" type="checkbox"><span class="checkmark"></span><span>Remember on this browser</span></label><span class="local-note">Stored locally</span></div>
+            <button class="primary-button" id="connectButton" type="submit"><span class="button-label">Connect to device</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="status-box" id="statusBox" role="status" aria-live="polite"><span class="status-indicator"></span><span id="statusMessage">Enter your server and pairing secret to begin.</span></div>
+          <div class="device-list-wrap" id="deviceListWrap" hidden><div class="saved-head"><strong>Saved devices</strong><button id="clearSavedButton" type="button" class="text-button">Clear all</button></div><div id="savedDevices" class="saved-devices"></div></div>
+          <button class="stop-button" id="stopButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop viewing</button>
+          <p class="privacy-note"><span aria-hidden="true">✳</span> Only pair with a device you own or have permission to view. The secret is a bearer credential—keep it private. WebRTC may reveal network details to the paired peer.</p>
+        </aside>
+      </section>
+
+      <section class="trust-strip" aria-label="Privacy details">
+        <div><span class="trust-icon">↗</span><span><strong>Encrypted transport</strong><small>WSS required outside localhost</small></span></d
