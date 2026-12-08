@@ -1,0 +1,50 @@
+     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            publish("Signaling disconnected. Stop sharing from the app or notification.")
+        }
+    }
+
+    private fun createOfferIfNeeded() {
+        if (offerStarted) return
+        val pc = createPeerIfNeeded() ?: return
+        offerStarted = true
+        publish("Controller connected. Negotiating screen video…")
+        pc.createOffer(object : SdpObserver {
+            override fun onCreateSuccess(description: SessionDescription) {
+                pc.setLocalDescription(object : SdpObserver {
+                    override fun onSetSuccess() {
+                        offerSent = sendSignal(JSONObject().put("kind", "offer").put("sdp", description.description))
+                        if (offerSent) {
+                            queuedLocalIce.forEach(::sendIce)
+                            queuedLocalIce.clear()
+                            publish("Screen video offered to the paired controller.")
+                        }
+                    }
+                    override fun onSetFailure(error: String) { publish("Could not set local video description: $error") }
+                    override fun onCreateSuccess(description: SessionDescription) = Unit
+                    override fun onCreateFailure(error: String) = Unit
+                }, description)
+            }
+            override fun onSetSuccess() = Unit
+            override fun onCreateFailure(error: String) { offerStarted = false; publish("Could not create WebRTC offer: $error") }
+            override fun onSetFailure(error: String) = Unit
+        }, MediaConstraints())
+    }
+
+    private fun createPeerIfNeeded(): PeerConnection? {
+        peer?.let { return it }
+        val rtcFactory = factory ?: return null
+        val iceServers = listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        val config = PeerConnection.RTCConfiguration(iceServers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+        peer = rtcFactory.createPeerConnection(config, object : PeerConnection.Observer {
+            override fun onSignalingChange(state: PeerConnection.SignalingState?) { }
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+                if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED)
+                    publish("Screen video connected to controller.")
+                if (state == PeerConnection.IceConnectionState.FAILED) publish("WebRTC connection failed. This server/network may need a TURN relay.")
+            }
+            override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState?) { }
+            override fun onConnectionChange(state: PeerConnection.PeerConnectionState?) { }
+            override fun
