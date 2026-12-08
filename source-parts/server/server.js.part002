@@ -1,0 +1,81 @@
+er({ noServer: true, maxPayload, perMessageDeflate: false });
+
+  function rejectUpgrade(socket, status, label) {
+    const body = `${label}\n`;
+    socket.write(`HTTP/1.1 ${status} ${label}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+    socket.destroy();
+  }
+
+  function originAllowed(req) {
+    const origin = req.headers.origin;
+    // Native app clients may omit Origin; browser clients are bound to this host.
+    if (origin === undefined) return options.allowMissingOrigin !== false;
+    if (typeof origin !== 'string' || origin.length > 2048 || origin === 'null') return false;
+    if (allowedOrigins.has(origin)) return true;
+    try {
+      const parsed = new URL(origin);
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.host.toLowerCase() === String(req.headers.host || '').toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    let pathname;
+    try {
+      pathname = new URL(req.url, 'http://localhost').pathname;
+    } catch {
+      return rejectUpgrade(socket, 400, 'Bad Request');
+    }
+    if (pathname !== '/ws') return rejectUpgrade(socket, 404, 'Not Found');
+    if (!originAllowed(req)) return rejectUpgrade(socket, 403, 'Forbidden');
+    if (clients.size >= maxConnections) return rejectUpgrade(socket, 503, 'Service Unavailable');
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  function removeFromRoom(ws) {
+    const roomId = ws.roomId;
+    if (!roomId) return;
+    const room = rooms.get(roomId);
+    ws.roomId = null;
+    if (!room || room[ws.role] !== ws) return;
+    room[ws.role] = null;
+    const peer = room[OTHER_ROLE[ws.role]];
+    if (peer) sendJson(peer, { type: 'peer', role: ws.role, online: false });
+    if (!room.device && !room.controller) rooms.delete(roomId);
+  }
+
+  wss.on('connection', (ws) => {
+    clients.add(ws);
+    ws.isAlive = true;
+    ws.roomId = null;
+    ws.role = null;
+    ws.rateTokens = rateBurst;
+    ws.rateUpdatedAt = Date.now();
+
+    ws.on('pong', () => { ws.isAlive = true; });
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        sendJson(ws, { type: 'error', code: 'invalid_message' });
+        return ws.close(1003, 'Text messages only');
+      }
+      const now = Date.now();
+      ws.rateTokens = Math.min(rateBurst, ws.rateTokens + ((now - ws.rateUpdatedAt) / 1000) * ratePerSecond);
+      ws.rateUpdatedAt = now;
+      if (ws.rateTokens < 1) {
+        sendJson(ws, { type: 'error', code: 'rate_limited' });
+        return ws.close(1008, 'Rate limited');
+      }
+      ws.rateTokens -= 1;
+
+      let message;
+      try {
+        message = JSON.parse(data.toString('utf8'));
+      } catch {
+        sendJson(ws, { type: 'error', code: 'invalid_json' });
+        return ws.close(1007, 'Invalid JSON');
+      }
+      if (!isPlainObject(message) || typeof message.type !
