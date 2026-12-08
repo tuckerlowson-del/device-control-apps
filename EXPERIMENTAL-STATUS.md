@@ -2,6 +2,8 @@
 
 This branch contains newer work-in-progress source. It is not a release and must not be treated as secure or ready for real-world remote access.
 
+The complete matching source is in `device-control-experimental-source.zip`. The individual files in the branch are a mixture of older files and some updated build files, so do not build those files directly. Extract the archive into a clean directory and build that complete snapshot instead. The older `restore_sources.py` reconstructs the earlier prototype and does not reconstruct this experimental snapshot.
+
 ## Checks performed
 - On 2026-12-08 the Android debug APK assembled successfully using Gradle 8.9 / JDK 17 / Android SDK 35. The sandbox required a temporary local Maven mirror for `androidx.concurrent:concurrent-futures:1.1.0` because of a Google Maven TLS error; this machine-specific mirror is not included in the project. Google Maven access is normally required.
 - The debug APK signature was verified, and APK metadata showed package `com.novanav.companion`, minSdk 26, targetSdk 35. The debug key is for development only. No APK is committed here.
