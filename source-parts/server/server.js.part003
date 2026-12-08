@@ -1,0 +1,80 @@
+== 'string') {
+        sendJson(ws, { type: 'error', code: 'invalid_message' });
+        return ws.close(1008, 'Invalid message');
+      }
+
+      if (!ws.roomId) {
+        if (message.type !== 'join' || !hasOnlyKeys(message, ['type', 'room', 'role']) || !ROOM_PATTERN.test(message.room || '') || !ROLES.has(message.role)) {
+          sendJson(ws, { type: 'error', code: 'join_required' });
+          return ws.close(1008, 'Join required');
+        }
+        let room = rooms.get(message.room);
+        if (!room && rooms.size >= maxRooms) {
+          sendJson(ws, { type: 'error', code: 'server_full' });
+          return ws.close(1013, 'Server full');
+        }
+        if (!room) {
+          room = { device: null, controller: null };
+          rooms.set(message.room, room);
+        }
+        if (room[message.role]) {
+          sendJson(ws, { type: 'error', code: 'duplicate_role' });
+          return ws.close(1008, 'Role already connected');
+        }
+        ws.roomId = message.room;
+        ws.role = message.role;
+        room[message.role] = ws;
+        sendJson(ws, { type: 'peer', role: OTHER_ROLE[message.role], online: Boolean(room[OTHER_ROLE[message.role]]) });
+        const peer = room[OTHER_ROLE[message.role]];
+        if (peer) sendJson(peer, { type: 'peer', role: message.role, online: true });
+        return;
+      }
+
+      if (message.type !== 'signal' || !hasOnlyKeys(message, ['type', 'payload']) || !isPlainObject(message.payload)) {
+        sendJson(ws, { type: 'error', code: 'invalid_message' });
+        return ws.close(1008, 'Invalid message');
+      }
+      const peer = rooms.get(ws.roomId)?.[OTHER_ROLE[ws.role]];
+      if (peer) sendJson(peer, { type: 'signal', payload: message.payload });
+    });
+
+    ws.on('close', () => {
+      clients.delete(ws);
+      removeFromRoom(ws);
+    });
+    ws.on('error', () => {
+      // Deliberately do not log connection data or room credentials.
+    });
+  });
+
+  const heartbeat = heartbeatMs > 0 ? setInterval(() => {
+    for (const ws of clients) {
+      if (!ws.isAlive) {
+        ws.terminate();
+        continue;
+      }
+      ws.isAlive = false;
+      ws.ping();
+    }
+  }, heartbeatMs) : null;
+  if (heartbeat) heartbeat.unref();
+
+  function close(callback) {
+    if (heartbeat) clearInterval(heartbeat);
+    for (const ws of clients) ws.close(1001, 'Server shutting down');
+    wss.close(() => httpServer.close(callback));
+  }
+
+  return { httpServer, wss, rooms, clients, close };
+}
+
+function startFromEnvironment() {
+  const host = process.env.HOST || '127.0.0.1';
+  const port = Number(process.env.PORT || 3000);
+  const isLoopback = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be a valid TCP port.');
+  if (!isLoopback && process.env.TRUST_PROXY_TLS !== '1') {
+    throw new Error('Public binds require a TLS-terminating reverse proxy and TRUST_PROXY_TLS=1.');
+  }
+  const app = createDeviceControlServer({
+ 

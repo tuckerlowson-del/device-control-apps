@@ -1,0 +1,23 @@
+   maxRooms: Number(process.env.MAX_ROOMS || 1024),
+    maxConnections: Number(process.env.MAX_CONNECTIONS || 2048),
+  });
+  app.httpServer.listen(port, host, () => {
+    const address = app.httpServer.address();
+    process.stdout.write(`Device-control server listening on ${typeof address === 'object' ? address.port : port} (${host}); room credentials are not logged.\n`);
+  });
+  const shutdown = () => app.close(() => process.exit(0));
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  return app;
+}
+
+if (require.main === module) {
+  try {
+    startFromEnvironment();
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { createDeviceControlServer, startFromEnvironment, ROOM_PATTERN, SECURITY_HEADERS };
