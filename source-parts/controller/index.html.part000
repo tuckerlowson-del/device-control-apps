@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1118">
+  <meta name="description" content="Private, consent-based screen viewing from your paired device.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ws: stun:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>Device view · Control</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <meta name="color-scheme" content="dark light">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Device View home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="3" y="4" width="26" height="19" rx="4"/><path d="M11 28h10M16 23v5M11 12h10M16 8v8"/></svg></span>
+        <span><strong>DEVICE VIEW</strong><small>Private screen link</small></span>
+      </a>
+      <div class="secure-tag"><span class="secure-dot"></span><span id="securityLabel">Secure session</span></div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span>REMOTE SCREEN</div>
+        <h1>Your screen,<br><span>when you need it.</span></h1>
+        <p>Pair with your companion device to view its screen over an encrypted connection.</p>
+      </section>
+
+      <section class="workspace" aria-label="Device connection">
+        <div class="screen-card">
+          <div class="screen-head">
+            <div class="screen-title"><span class="screen-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><div><strong>Live screen</strong><small id="screenSubhead">Waiting for a device</small></div></div>
+            <span class="connection-pill" id="connectionPill"><i></i><span id="connectionLabel">OFFLINE</span></span>
+          </div>
+          <div class="screen-stage" id="screenStage">
+            <div class="screen-placeholder" id="screenPlaceholder">
+              <div class="device-art" aria-hidden="true"><div class="art-screen"><span></span><span></span><span></span><b></b></div><div class="art-phone"><i></i></div></div>
+              <strong id="placeholderTitle">Ready when you are</strong>
+              <p id="placeholderText">Connect a paired companion to start a private live view.</p>
+            </div>
+            <video id="remoteVideo" autoplay playsinline muted aria-label="Paired device screen"></video>
+            <button class="fullscreen-button" id="fullscreenButton" type="button" aria-label="Enter fullscreen" title="Fullscreen" hidden><svg viewBox="0 0 24 24"><path d="M8 4H4v4M16 4h4
