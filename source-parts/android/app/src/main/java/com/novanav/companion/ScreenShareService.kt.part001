@@ -1,0 +1,54 @@
+tent?.action != ACTION_START) return START_NOT_STICKY
+
+        if (capturer != null || socket != null) {
+            publish("Screen sharing is already active. Stop it before starting another session.")
+            return START_NOT_STICKY
+        }
+        startForegroundNow()
+        val server = intent.getStringExtra(EXTRA_SERVER).orEmpty()
+        room = intent.getStringExtra(EXTRA_ROOM).orEmpty()
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultData = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+        if (!validRoom(room) || server.isBlank() || resultData == null || resultCode == 0) {
+            publish("Could not start: pairing, server, or Android capture consent is missing.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try {
+            startCaptureAndSignal(server, resultCode, resultData)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start screen sharing", e)
+            publish("Sharing failed to start: ${e.localizedMessage ?: "setup error"}")
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startForegroundNow() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Screen sharing", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Visible indicator while this phone shares its screen"
+                setShowBadge(false)
+            })
+        }
+        val openApp = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stopIntent = PendingIntent.getService(this, 2, Intent(this, ScreenShareService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("Screen sharing is active")
+            .setContentText("This phone’s screen is being shared. Tap Stop to end it.")
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setContentIntent(openApp)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopIntent)
+            .build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        else startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun startCaptureAndSignal(server: String, resultCode: Int, resultData: Intent) {
+        val init = PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions()
+        PeerConnectionFactory.initialize(init)
+        egl = EglBase.create()
+        factory 
